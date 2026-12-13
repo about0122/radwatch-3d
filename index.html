@@ -179,8 +179,8 @@ function renderBackgroundHeadline(){
  else if(highestStale){state('✓ 數值正常','good');reassurance.textContent='此數值為正常背景值。';}
  else {state('✓ 數值正常','good');reassurance.textContent='此數值為正常背景值，請大家放心！';
   if(dryComplete){const dryMax=Math.max(...dryValid.map(s=>s.value));const lowerBy=highest.value>0?(highest.value-dryMax)/highest.value:0;
-   if(lowerBy>=0.30)reassurance.textContent='此數值為正常背景值，核電廠乾貯四站比'+highest.name+'低非常多，請大家放心！';
-   else if(dryMax<highest.value)reassurance.textContent='此數值為正常背景值，核電廠乾貯四站均比'+highest.name+'低，請大家放心！';
+   if(lowerBy>=0.30)reassurance.textContent='此數值為正常背景值，核廢料乾式貯存設施周邊的輻射值比'+highest.name+'低非常多，請大家放心！';
+   else if(dryMax<highest.value)reassurance.textContent='此數值為正常背景值，核廢料乾式貯存設施周邊四站的輻射值均比'+highest.name+'低，請大家放心！';
   }
  }
  if(dryComplete&&!highestStale){
@@ -303,8 +303,11 @@ const mapData={"outline":[[-9.113,0.96],[-9.059,1.32],[-8.564,1.32],[-8.949,1.8]
 const outline=mapData.outline;
 function inside(x,z){let yes=false;for(let i=0,j=outline.length-1;i<outline.length;j=i++){const [a,b]=outline[i],[c,d]=outline[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)yes=!yes}return yes}
 function landShape(points){return new THREE.Shape(points.map(([x,z])=>new THREE.Vector2(x,-z)))}
+// 臺北市為新北市外環中的內部區域；簡化圖資原先未保留內環，造成等高表面深度衝突。
+const taipeiRegion=mapData.regions.find(r=>r.name==='臺北市');
+function regionShape(r){const shape=landShape(r.points);if(r.name==='新北市'&&taipeiRegion){const hole=new THREE.Path(taipeiRegion.points.map(([x,z])=>new THREE.Vector2(x,-z)));hole.closePath();shape.holes.push(hole)}return shape}
 for(const p of mapData.bases){const base=mesh(new THREE.ExtrudeGeometry(landShape(p),{depth:.75,bevelEnabled:false}),std(0x527c71),scene,0,-.30,0);base.rotation.x=-Math.PI/2;}
-for(const r of mapData.regions){const g=new THREE.ExtrudeGeometry(landShape(r.points),{depth:.23,bevelEnabled:false});const color=new THREE.Color(r.color);const top=new THREE.MeshStandardMaterial({color,roughness:.78,metalness:0});const side=new THREE.MeshStandardMaterial({color:color.clone().multiplyScalar(.61),roughness:.85});const m=mesh(g,[top,side],scene,0,.45,0);m.rotation.x=-Math.PI/2;const coast=new THREE.BufferGeometry().setFromPoints([...r.points,r.points[0]].map(([x,z])=>new THREE.Vector3(x,.69,z)));scene.add(new THREE.Line(coast,new THREE.LineBasicMaterial({color:0x526f65,transparent:true,opacity:.78})));}
+for(const r of mapData.regions){const g=new THREE.ExtrudeGeometry(regionShape(r),{depth:.23,bevelEnabled:false});const color=new THREE.Color(r.color);const top=new THREE.MeshStandardMaterial({color,roughness:.78,metalness:0});const side=new THREE.MeshStandardMaterial({color:color.clone().multiplyScalar(.61),roughness:.85});const m=mesh(g,[top,side],scene,0,.45,0);m.rotation.x=-Math.PI/2;const coast=new THREE.BufferGeometry().setFromPoints([...r.points,r.points[0]].map(([x,z])=>new THREE.Vector3(x,.69,z)));scene.add(new THREE.Line(coast,new THREE.LineBasicMaterial({color:0x526f65,transparent:true,opacity:.78})));}
 // 微縮樹木、風機與海浪，對照設計稿；位置僅供導覽，不表示真實設施。
 const rotatingTurbines=[],animatedWaves=[];const treeGreen=std(0x689b62),treeDark=std(0x467e56),trunk=std(0x8d7050),windMat=std(0xf0e6cf),waveMat=new THREE.LineBasicMaterial({color:0x86b4bf,transparent:true,opacity:.45});
 function tree(x,z,k=1){if(!inside(x,z))return;cyl(scene,x,.63+.16*k,z,.085*k,.34*k,trunk);mesh(new THREE.SphereGeometry(.29*k,10,8),treeGreen,scene,x,.76+.3*k,z);mesh(new THREE.SphereGeometry(.22*k,10,8),treeDark,scene,x,.76+.57*k,z)}
