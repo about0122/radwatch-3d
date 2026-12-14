@@ -139,6 +139,17 @@ body{background:radial-gradient(ellipse at 45% 36%,#254b59 0,#172f3e 44%,#10232f
 #factControls[hidden]{display:none!important}#factControls button{border:1px solid #7898a3;border-radius:7px;background:#294653ed;color:#ffedce;font-size:11px;padding:6px 9px;cursor:pointer;min-height:29px}
 @media(max-width:480px){#factControls{top:calc(32% - 34px)}}@media(min-width:1024px){.landing #factControls{top:calc(36% - 37px)}}
 </style>
+<style id="mobile-station-card-position">
+/* Station readings only: keep the center of the mobile map visible. */
+@media (max-width:759px) {
+  #callout:has(> #callScience:not([hidden])) {
+    left:0;
+    right:auto;
+    top:auto;
+    bottom:40px;
+  }
+}
+</style>
 </head>
 <body>
 <main class="wrap">
