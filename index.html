@@ -559,6 +559,7 @@ for(const g of layer.querySelectorAll('g')){const rotor=g.querySelector(':scope 
 let mode='fallback',actualFly=null,actualZoom=null;
 let pose={x:145,y:164,span:46,a:0,sx:.5,sy:.5},job=null;
 const held=new Map(),fb=$('fallback');
+const knowledgeSign=models.querySelector('[data-model="fact"]');
 function targetPose(i){
   const w=wps[i],r=$('scene').getBoundingClientRect();
   return {x:145+w.position[0]*6.7,y:164+w.position[2]*6.7,a:0,...ui.viewFrame(w,r.width||1,r.height||1)};
@@ -578,6 +579,7 @@ function drawFallback(){
   if(mode!=='fallback'||!state.visible)return;
   const r=$('scene').getBoundingClientRect(),w=wps[state.index],root=svg.getScreenCTM();
   if(!r.width||!r.height||!root||!root.a)return;
+  if(knowledgeSign)knowledgeSign.style.display=w.landmark==='fact'&&!job?'':'none';
   const center=new DOMPoint(r.left+r.width*pose.sx,r.top+r.height*pose.sy).matrixTransform(root.inverse());
   const scale=r.height/(pose.span*6.7*root.a);
   layer.setAttribute('transform',`translate(${center.x} ${center.y}) rotate(${pose.a}) scale(${scale}) translate(${-pose.x} ${-pose.y})`);
@@ -637,7 +639,7 @@ ui.fallback=()=>{if(mode==='3d'){actualFly=ui.fly;actualZoom=ui.zoom}mode='fallb
 
 })();
 </script>
-<script src="./assets/micro/landmarks.js?v=reservoir-1" defer></script>
+<script src="./assets/micro/landmarks.js?v=reservoir-2" defer></script>
 <script type="module">
 let THREE, OrbitControls;
 try { [THREE,{OrbitControls}]=await Promise.all([import('three'),import('three/addons/controls/OrbitControls.js')]); } catch(e) { try { [THREE,{OrbitControls}]=await Promise.all([import('https://esm.sh/three@0.160.1'),import('https://esm.sh/three@0.160.1/examples/jsm/controls/OrbitControls.js')]); } catch(err) { console.warn('CDN 不可用，繼續 2.5D 動態導覽',err); } }
@@ -766,6 +768,9 @@ if(app.art){
     }
   }
 }
+// 知識導覽的看板只在該航點出現，避免從正上方看到阿里山旁的看板底座。
+const knowledgeSign=waypointGroups.get(cfg.waypoints.find(w=>w.landmark==='fact')?.id);
+if(knowledgeSign)knowledgeSign.visible=false;
 const focusMarker=new THREE.Group();scene.add(focusMarker);const stem=mesh(new THREE.CylinderGeometry(.022,.022,.53,8),glow,focusMarker,0,.27,0);const dot=mesh(new THREE.SphereGeometry(.065,12,8),glow,focusMarker,0,.55,0);const halo=ring(focusMarker,0,.05,0,.32,new THREE.MeshBasicMaterial({color:0x86ffeb,transparent:true,opacity:.65}));
 const project=new THREE.Vector3();
 let transition=null,last=performance.now(),frameWidth=0,frameHeight=0;
@@ -858,6 +863,7 @@ function projectLandmark(x,z){
 function drawLeader(t){const i=state.index;app.pinBox=null;const pin=document.getElementById('mapPin');if(transition||!anchors[i]||['overview','region'].includes(cfg.waypoints[i].landmark)){leader.style.opacity='0';pin.style.opacity='0';return}const rect=sceneEl.getBoundingClientRect(), cr=call.getBoundingClientRect();project.copy(anchors[i]).project(camera);const x=(project.x+1)*rect.width/2,y=(1-project.y)*rect.height/2;const ex=cr.left-rect.left+12,ey=cr.top-rect.top+5;const ok=project.z>=-1&&project.z<=1&&x>5&&x<rect.width-5&&y>5&&y<rect.height-5&&!(x>cr.left-rect.left&&x<cr.right-rect.left&&y>cr.top-rect.top&&y<cr.bottom-rect.top);app.placePin(x,y,ok,cr.left-rect.left,cr.top-rect.top);if(!ok)return;leader.setAttribute('viewBox',`0 0 ${rect.width} ${rect.height}`);const bendY=ey-16;path.setAttribute('d',`M ${x} ${y} L ${ex} ${bendY} L ${ex} ${ey}`);for(const c of [ldot,lring]){c.setAttribute('cx',x);c.setAttribute('cy',y)}lring.setAttribute('r',app.reduced?10:10+3*Math.sin(t*.004))}
 function animate(t){requestAnimationFrame(animate);const dt=Math.min(.05,(t-last)/1000);last=t;if(!state.visible||sceneEl.classList.contains("no-webgl"))return;
 if(transition)advanceFlight(t);
+if(knowledgeSign)knowledgeSign.visible=!transition&&cfg.waypoints[state.index].landmark==='fact';
 if(!app.reduced){updateScenery(t);for(const g of rotatingTurbines)g.rotation.z+=dt*2.1;for(let i=0;i<animatedWaves.length;i++){animatedWaves[i].position.z=.19*Math.sin(t*.0018+i);animatedWaves[i].position.y=.04*Math.sin(t*.002+i)}}controls.update();focusMarker.visible=!transition&&!['overview','region'].includes(cfg.waypoints[state.index].landmark);if(focusMarker.visible){focusMarker.position.copy(anchors[state.index]);halo.scale.setScalar(app.reduced?1:1+.2*Math.sin(t*.003));halo.material.opacity=.46+.2*Math.sin(t*.003)}for(const m of markerList){m.ring.visible=m.id===(cfg.waypoints[state.index].landmark==='fact'?'myth':cfg.waypoints[state.index].id)&&!transition;m.ring.material.opacity=.9;}renderer.render(scene,camera);app.layoutMarkers?.(p=>{project.set(p[0],p[1]+.12,p[2]).project(camera);const r=sceneEl.getBoundingClientRect();return{x:(project.x+1)*r.width/2,y:(1-project.y)*r.height/2,ok:project.z>=-1&&project.z<=1}});drawLeader(t);
   app.art?.paint(sceneEl.getBoundingClientRect(),call.getBoundingClientRect(),projectLandmark);
 }requestAnimationFrame(animate);

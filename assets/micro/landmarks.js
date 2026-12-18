@@ -198,16 +198,19 @@
   }
   // The art's centre always projects to the reservoir. Shrink it, or move only its caption.
   function fitLake(p,W,H,blocked){
-    if(!images.has(reservoir.kind)||!p||p.scale<18||p.x<=0||p.y<=0||p.x>=W||p.y>=H)return null;
+    if(!images.has(reservoir.kind)||!p||p.scale<5||p.x<=0||p.y<=0||p.x>=W||p.y>=H)return null;
     const free=({x,y,w,h})=>x>=3&&x+w<=W-3&&y>=3&&y+h<=H-3&&
       !blocked.some(b=>x<b.right&&x+w>b.left&&y<b.bottom&&y+h>b.top);
     const mobile=matchMedia('(max-width:759px)').matches;
     const wLabel=mobile?98:112,hLabel=mobile?37:41;
     const active=app.cfg.waypoints[app.state.index]?.stationKey==='核安會全國監測網|新營';
     const size=Math.min(224,W*.36,172*Math.pow(p.scale/75,.85));
-    for(let w=size;w>=(active?32:58);w*=.91){
+    // Zoomed-out islands use the same fixed centre without covering the south with text.
+    const compact=size<66&&!active;
+    for(let w=compact?size*.74:size;w>=(active?32:compact?12:52);w*=.91){
       const h=w*2/3,box={kind:reservoir.kind,x:p.x-w/2,y:p.y-h/2,w,h};
       if(!free(box))continue;
+      if(compact)return box;
       const left=clamp(p.x-wLabel/2,4,W-wLabel-4);
       const xs=[left,clamp(blocked[0].left-wLabel-2,4,W-wLabel-4),clamp(box.x,4,W-wLabel-4)];
       const positions=[];
@@ -239,12 +242,15 @@
     lakeBox=fitLake(project(reservoir.x,reservoir.z),W,H,blocked);
     if(lakeBox){
       boxes.push(lakeBox);
-      for(const {x,y,w,h} of [lakeBox,lakeBox.label])blocked.push({left:x-4,top:y-4,right:x+w+4,bottom:y+h+4});
+      for(const {x,y,w,h} of [lakeBox,lakeBox.label].filter(Boolean))blocked.push({left:x-4,top:y-4,right:x+w+4,bottom:y+h+4});
+    }
+    if(lakeBox?.label){
       const {x,y}=lakeBox.label;
       const transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)';
       if(lakeLabel.style.transform!==transform)lakeLabel.style.transform=transform;
     }
-    if(lakeLabel.hidden!==!lakeBox)lakeLabel.hidden=!lakeBox;
+    const hideCaption=!lakeBox?.label;
+    if(lakeLabel.hidden!==hideCaption)lakeLabel.hidden=hideCaption;
     for(const site of sites){
       const box=fit(site,project(site.x,site.z),W,H,blocked);
       if(!box)continue;
