@@ -6,6 +6,7 @@
   if (!app || !ctx) return;
   // Source rectangles in original atlas coordinates. The WebP files are scaled at build time.
   const sheets = [
+    ['wushantou',432,{wushantou:[0,0,432,288]}],
     ['taipei', 1024, {taipei:[231,6,792,1536]}],
     ['island', 1448, {
       tower:[44,21,340,379], train:[381,103,717,316], plant:[727,94,1070,303], harbor:[1091,72,1422,329],
@@ -21,6 +22,11 @@
   ];
   const images=new Map(), originals=new Map();
   const sites=JSON.parse(document.getElementById('landmark-config').textContent);
+  // Wushantou Reservoir (23°12′20.5″N 120°23′24.88″E), not the visitor entrance.
+  const [lakeX,,lakeZ]=app.projectGeo(120.3902444,23.205694);
+  const lakeLabel=document.getElementById('lakeLabel');
+  const reservoir={kind:'wushantou',x:lakeX,z:lakeZ};
+  let lakeBox=null;
   for(const w of app.cfg.waypoints){
     if(['plant','reactor'].includes(w.landmark))sites.push({kind:w.landmark,x:w.position[0],z:w.position[2]});
   }
@@ -54,7 +60,15 @@
     generation++;
   }
   // Only replace existing models once their artwork is available.
-  app.art={register,paint};
+  function tapReservoir(e){
+    if(!lakeBox)return false;
+    const r=canvas.getBoundingClientRect();
+    const x=e.clientX-r.left,y=e.clientY-r.top,b=lakeBox;
+    const inLabel=b.label&&x>=b.label.x&&x<=b.label.x+b.label.w&&y>=b.label.y&&y<=b.label.y+b.label.h;
+    if(!inLabel&&Math.hypot((x-b.x)/b.w-.5,(y-b.y)/b.h-.5)>.50)return false;
+    return app.selectNearestStation(lakeX,lakeZ);
+  }
+  app.art={register,paint,tapReservoir};
   activate('wind',{ratio:.66});
   const base=new URL('.',document.currentScript.src);
   for(const [file,width,entries] of sheets){
@@ -151,7 +165,7 @@
     if(!a || !p || p.scale<=0 || !Number.isFinite(p.scale))return;
     if(p.x<0 || p.x>width || p.y<0 || p.y>height)return;
     const factor=clamp(Math.pow(p.scale/75,.89),.1,1.37);
-    const size=Math.min(sizes[k]*factor,height*.257,width*(width<500 ? .296 : .33));
+    const size=Math.min(sizes[k]*factor,height*.257,width*(width<500 ? .296 : .33))*(k==='taipei' ? .68 : 1);
     if(size<9 || (p.scale<17 && ['tree','ship','wind','queen'].includes(k)))return;
     const tall=['tower','taipei','skyscraper'].includes(k);
     const main=tall||['plant','train','reactor'].includes(k);
@@ -182,6 +196,32 @@
       if(best && score<=Math.max(size*(main ? (shrink>.7 ? .77 : .94) : .55),main?23:6))return best;
     }
   }
+  // The art's centre always projects to the reservoir. Shrink it, or move only its caption.
+  function fitLake(p,W,H,blocked){
+    if(!images.has(reservoir.kind)||!p||p.scale<18||p.x<=0||p.y<=0||p.x>=W||p.y>=H)return null;
+    const free=({x,y,w,h})=>x>=3&&x+w<=W-3&&y>=3&&y+h<=H-3&&
+      !blocked.some(b=>x<b.right&&x+w>b.left&&y<b.bottom&&y+h>b.top);
+    const mobile=matchMedia('(max-width:759px)').matches;
+    const wLabel=mobile?98:112,hLabel=mobile?37:41;
+    const active=app.cfg.waypoints[app.state.index]?.stationKey==='核安會全國監測網|新營';
+    const size=Math.min(224,W*.36,172*Math.pow(p.scale/75,.85));
+    for(let w=size;w>=(active?32:58);w*=.91){
+      const h=w*2/3,box={kind:reservoir.kind,x:p.x-w/2,y:p.y-h/2,w,h};
+      if(!free(box))continue;
+      const left=clamp(p.x-wLabel/2,4,W-wLabel-4);
+      const xs=[left,clamp(blocked[0].left-wLabel-2,4,W-wLabel-4),clamp(box.x,4,W-wLabel-4)];
+      const positions=[];
+      for(const y of [box.y+h+3,box.y-hLabel-3]){
+        for(const x of xs)if(Math.abs(x+wLabel/2-p.x)<wLabel*.65)positions.push([x,y]);
+      }
+      for(const x of [box.x-wLabel-5,box.x+w+5])positions.push([x,p.y-hLabel/2]);
+      for(const [x,y] of positions){
+        const label={x,y,w:wLabel,h:hLabel};
+        if(free(label))return {...box,label};
+      }
+    }
+    return null;
+  }
   // Only repaint changed frames. Respect reduced motion and pause when off screen.
   function paint(r,card,project){
     const W=r.width,H=r.height;
@@ -196,6 +236,15 @@
       {left:pin.left-5,top:pin.top-5,right:pin.left+pin.w+5,bottom:pin.top+pin.h+5});
     const boxes=[];
     let moving=false;
+    lakeBox=fitLake(project(reservoir.x,reservoir.z),W,H,blocked);
+    if(lakeBox){
+      boxes.push(lakeBox);
+      for(const {x,y,w,h} of [lakeBox,lakeBox.label])blocked.push({left:x-4,top:y-4,right:x+w+4,bottom:y+h+4});
+      const {x,y}=lakeBox.label;
+      const transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)';
+      if(lakeLabel.style.transform!==transform)lakeLabel.style.transform=transform;
+    }
+    if(lakeLabel.hidden!==!lakeBox)lakeLabel.hidden=!lakeBox;
     for(const site of sites){
       const box=fit(site,project(site.x,site.z),W,H,blocked);
       if(!box)continue;
